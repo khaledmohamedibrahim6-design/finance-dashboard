@@ -205,201 +205,152 @@ def fetch_gold_price():
     return gold_data
 
 
-def fetch_mint_20g_bar():
-    """Fetch price of 20g gold bar from Austrian Mint."""
-    cached = _get_cached("mint_20g")
+_last_good_mint = {}
+
+
+def _parse_mint_number(raw_str):
+    """Parse both English (2,278.64) and German (3.423,06) price strings into float."""
+    import re
+    m = re.search(r"[\d.,]+", raw_str)
+    if not m:
+        return None
+    s = m.group().strip(".")
+    # If both '.' and ',' exist, whichever appears last is the decimal separator
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif "," in s:
+        # e.g. "2278,64" vs "2,278"
+        parts = s.split(",")
+        s = s.replace(",", ".") if len(parts[-1]) == 2 else s.replace(",", "")
+    try:
+        val = float(s)
+        return val if val > 100 else None
+    except ValueError:
+        return None
+
+
+def _fetch_austrian_mint_product(cache_key, url, name, weight):
+    """Fetch live Austrian Mint product price with retry and last-known-good fallback."""
+    cached = _get_cached(cache_key)
     if cached:
         return cached
 
     product = {
-        "name": "20 Gram Gold Bar (Austrian Mint)",
-        "weight": "20g",
+        "name": name,
+        "weight": weight,
         "purity": "999.9",
         "currency": "EUR",
-        "url": "https://www.muenzeoesterreich.com/en/products/20-gram-gold-muenze-oesterreich-minted-bar",
+        "url": url,
     }
 
-    try:
-        resp = requests.get(product["url"], headers=HEADERS, timeout=15)
-        if resp.status_code == 200:
+    last_err = None
+    for attempt in range(2):
+        try:
+            resp = requests.get(url, headers=HEADERS, timeout=12)
+            if resp.status_code != 200:
+                last_err = f"HTTP {resp.status_code}"
+                continue
+
             soup = BeautifulSoup(resp.text, "lxml")
 
-            # Look for price elements
-            price_el = soup.select_one(
-                '.product-price, .price, [class*="price"], [data-price]'
-            )
+            # 1. Primary: Live visible .product-price element (most up-to-date)
+            price_el = soup.select_one('.product-price, .price, [class*="price"], [data-price]')
             if price_el:
-                import re
                 price_text = price_el.get_text(strip=True)
-                # Extract numeric price
-                price_match = re.search(r'[\d.,]+', price_text.replace(",", ""))
-                if price_match:
-                    product["price"] = price_match.group()
                 product["price_text"] = price_text
+                parsed = _parse_mint_number(price_text)
+                if parsed:
+                    product["price"] = str(round(parsed, 2))
 
-            # Try meta tags
-            meta_price = soup.find("meta", {"property": "product:price:amount"})
-            if meta_price:
-                product["price"] = meta_price.get("content", "")
+            # 2. Fallback: meta tags (only if live element didn't yield price)
+            if "price" not in product:
+                meta_price = soup.find("meta", {"property": "product:price:amount"})
+                if meta_price and meta_price.get("content"):
+                    parsed = _parse_mint_number(meta_price.get("content", ""))
+                    if parsed:
+                        product["price"] = str(round(parsed, 2))
 
             meta_currency = soup.find("meta", {"property": "product:price:currency"})
-            if meta_currency:
+            if meta_currency and meta_currency.get("content"):
                 product["currency"] = meta_currency.get("content", "EUR")
 
-            # Look for structured data (JSON-LD)
-            for script in soup.find_all("script", type="application/ld+json"):
-                try:
-                    ld_data = json.loads(script.string)
-                    if isinstance(ld_data, dict):
-                        offers = ld_data.get("offers", {})
-                        if isinstance(offers, list):
-                            offers = offers[0] if offers else {}
-                        if "price" in offers:
-                            product["price"] = offers["price"]
-                            product["currency"] = offers.get(
-                                "priceCurrency", "EUR"
-                            )
-                    elif isinstance(ld_data, list):
-                        for item in ld_data:
+            # 3. Fallback: JSON-LD structured data
+            if "price" not in product:
+                for script in soup.find_all("script", type="application/ld+json"):
+                    try:
+                        ld_data = json.loads(script.string)
+                        items = ld_data if isinstance(ld_data, list) else [ld_data]
+                        for item in items:
+                            if not isinstance(item, dict):
+                                continue
                             offers = item.get("offers", {})
                             if isinstance(offers, list):
                                 offers = offers[0] if offers else {}
-                            if "price" in offers:
-                                product["price"] = offers["price"]
-                                product["currency"] = offers.get(
-                                    "priceCurrency", "EUR"
-                                )
+                            if isinstance(offers, dict) and "price" in offers:
+                                product["price"] = str(offers["price"])
+                                product["currency"] = offers.get("priceCurrency", "EUR")
                                 break
-                except (json.JSONDecodeError, TypeError):
-                    pass
+                        if "price" in product:
+                            break
+                    except (json.JSONDecodeError, TypeError):
+                        pass
 
-            # Also look for any price in the page text
+            # 4. Fallback: body text regex
             if "price" not in product:
                 import re
                 body_text = soup.get_text()
-                eur_prices = re.findall(r'€\s*([\d.,]+)', body_text)
-                if not eur_prices:
-                    eur_prices = re.findall(r'([\d.,]+)\s*€', body_text)
-                if not eur_prices:
-                    eur_prices = re.findall(r'EUR\s*([\d.,]+)', body_text)
-                if eur_prices:
-                    # Take the most likely product price (usually the largest)
-                    prices = []
-                    for p in eur_prices:
-                        try:
-                            # Handle European number format (1.234,56)
-                            clean = p.replace(".", "").replace(",", ".")
-                            prices.append(float(clean))
-                        except ValueError:
-                            pass
-                    if prices:
-                        product["price"] = str(max(prices))
-                        product["currency"] = "EUR"
+                eur_prices = (
+                    re.findall(r"€\s*([\d.,]+)", body_text)
+                    or re.findall(r"([\d.,]+)\s*€", body_text)
+                    or re.findall(r"EUR\s*([\d.,]+)", body_text)
+                )
+                parsed_list = [p for p in (_parse_mint_number(x) for x in eur_prices) if p]
+                if parsed_list:
+                    product["price"] = str(round(max(parsed_list), 2))
 
-    except Exception as e:
-        print(f"Mint 20g bar error: {e}")
-        product["error"] = str(e)
+            if product.get("price"):
+                break
+        except Exception as e:
+            last_err = str(e)
+            print(f"Austrian Mint ({cache_key}) attempt {attempt + 1} error: {e}")
 
     product["updated_at"] = datetime.now(timezone.utc).isoformat()
-
     if product.get("price"):
-        _set_cached("mint_20g", product)
+        _set_cached(cache_key, product)
+        _last_good_mint[cache_key] = dict(product)
+        return product
+
+    if cache_key in _last_good_mint:
+        fallback = dict(_last_good_mint[cache_key])
+        fallback["stale"] = True
+        return fallback
+
+    if last_err:
+        product["error"] = last_err
     return product
+
+
+def fetch_mint_20g_bar():
+    """Fetch price of 20g gold bar from Austrian Mint."""
+    return _fetch_austrian_mint_product(
+        "mint_20g",
+        "https://www.muenzeoesterreich.com/en/products/20-gram-gold-muenze-oesterreich-minted-bar",
+        "20 Gram Gold Bar (Austrian Mint)",
+        "20g",
+    )
 
 
 def fetch_mint_philharmoniker():
     """Fetch price of 1oz Vienna Philharmoniker from Austrian Mint."""
-    cached = _get_cached("mint_phil")
-    if cached:
-        return cached
-
-    product = {
-        "name": "1 oz Vienna Philharmoniker Gold",
-        "weight": "1 oz (31.1g)",
-        "purity": "999.9",
-        "url": "https://www.muenzeoesterreich.at/produkte/1-unze-gold-wiener-philharmoniker",
-    }
-
-    try:
-        resp = requests.get(product["url"], headers=HEADERS, timeout=15)
-        if resp.status_code == 200:
-            soup = BeautifulSoup(resp.text, "lxml")
-
-            # Look for price elements
-            price_el = soup.select_one(
-                '.product-price, .price, [class*="price"], [data-price]'
-            )
-            if price_el:
-                import re
-                price_text = price_el.get_text(strip=True)
-                product["price_text"] = price_text
-
-            # Try meta tags
-            meta_price = soup.find("meta", {"property": "product:price:amount"})
-            if meta_price:
-                product["price"] = meta_price.get("content", "")
-
-            meta_currency = soup.find("meta", {"property": "product:price:currency"})
-            if meta_currency:
-                product["currency"] = meta_currency.get("content", "EUR")
-
-            # JSON-LD structured data
-            for script in soup.find_all("script", type="application/ld+json"):
-                try:
-                    ld_data = json.loads(script.string)
-                    if isinstance(ld_data, dict):
-                        offers = ld_data.get("offers", {})
-                        if isinstance(offers, list):
-                            offers = offers[0] if offers else {}
-                        if "price" in offers:
-                            product["price"] = offers["price"]
-                            product["currency"] = offers.get(
-                                "priceCurrency", "EUR"
-                            )
-                    elif isinstance(ld_data, list):
-                        for item in ld_data:
-                            offers = item.get("offers", {})
-                            if isinstance(offers, list):
-                                offers = offers[0] if offers else {}
-                            if "price" in offers:
-                                product["price"] = offers["price"]
-                                product["currency"] = offers.get(
-                                    "priceCurrency", "EUR"
-                                )
-                                break
-                except (json.JSONDecodeError, TypeError):
-                    pass
-
-            # Fallback: regex in body
-            if "price" not in product:
-                import re
-                body_text = soup.get_text()
-                eur_prices = re.findall(r'€\s*([\d.,]+)', body_text)
-                if not eur_prices:
-                    eur_prices = re.findall(r'([\d.,]+)\s*€', body_text)
-                if not eur_prices:
-                    eur_prices = re.findall(r'EUR\s*([\d.,]+)', body_text)
-                if eur_prices:
-                    prices = []
-                    for p in eur_prices:
-                        try:
-                            clean = p.replace(".", "").replace(",", ".")
-                            prices.append(float(clean))
-                        except ValueError:
-                            pass
-                    if prices:
-                        product["price"] = str(max(prices))
-                        product["currency"] = "EUR"
-
-    except Exception as e:
-        print(f"Mint Philharmoniker error: {e}")
-        product["error"] = str(e)
-
-    product["updated_at"] = datetime.now(timezone.utc).isoformat()
-
-    if product.get("price"):
-        _set_cached("mint_phil", product)
-    return product
+    return _fetch_austrian_mint_product(
+        "mint_phil",
+        "https://www.muenzeoesterreich.at/produkte/1-unze-gold-wiener-philharmoniker",
+        "1 oz Vienna Philharmoniker Gold",
+        "1 oz (31.1g)",
+    )
 
 
 def _fetch_philoro_api_skus(skus, headers):
