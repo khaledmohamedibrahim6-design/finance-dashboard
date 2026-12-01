@@ -353,31 +353,37 @@ def fetch_mint_philharmoniker():
     )
 
 
+_last_good_philoro = {}
+
+
 def _fetch_philoro_api_skus(skus, headers):
-    """Fetch buy and sell prices for one or more Philoro AT SKUs in a single API call."""
-    results = {}
-    try:
-        sku_str = ",".join(skus) if isinstance(skus, (list, tuple)) else str(skus)
-        api_url = f"https://api.prod-eu.philoro.ch/api/prices/products?skus={sku_str}&country=AT&currency=EUR"
-        resp = requests.get(api_url, headers=headers, timeout=12)
-        if resp.status_code == 200:
-            data = resp.json()
-            for prod in data.get("products", []):
-                sku = str(prod.get("sku") or prod.get("id") or "")
-                entry = {}
-                for p in prod.get("prices", []):
-                    if p.get("country") == "AT" and p.get("type") == "buy":
-                        val = round(int(p["centAmount"]) / 100.0, 2)
-                        entry["price"] = str(val)
-                        entry["buy_price"] = str(val)
-                    elif p.get("country") == "AT" and p.get("type") == "sell":
-                        val = round(int(p["centAmount"]) / 100.0, 2)
-                        entry["sell_price"] = str(val)
-                if sku and entry:
-                    results[sku] = entry
-    except Exception as e:
-        print(f"Philoro API error (SKUs {skus}): {e}")
-    return results
+    """Fetch buy and sell prices for one or more Philoro AT SKUs in a single API call with retry."""
+    sku_str = ",".join(skus) if isinstance(skus, (list, tuple)) else str(skus)
+    api_url = f"https://api.prod-eu.philoro.ch/api/prices/products?skus={sku_str}&country=AT&currency=EUR"
+    for attempt in range(2):
+        results = {}
+        try:
+            resp = requests.get(api_url, headers=headers, timeout=12)
+            if resp.status_code == 200:
+                data = resp.json()
+                for prod in data.get("products", []):
+                    sku = str(prod.get("sku") or prod.get("id") or "")
+                    entry = {}
+                    for p in prod.get("prices", []):
+                        if p.get("country") == "AT" and p.get("type") == "buy":
+                            val = round(int(p["centAmount"]) / 100.0, 2)
+                            entry["price"] = str(val)
+                            entry["buy_price"] = str(val)
+                        elif p.get("country") == "AT" and p.get("type") == "sell":
+                            val = round(int(p["centAmount"]) / 100.0, 2)
+                            entry["sell_price"] = str(val)
+                    if sku and entry:
+                        results[sku] = entry
+                if results:
+                    return results
+        except Exception as e:
+            print(f"Philoro API attempt {attempt + 1} error (SKUs {skus}): {e}")
+    return {}
 
 
 def fetch_philoro_20g_bar():
@@ -406,7 +412,7 @@ def fetch_philoro_20g_bar():
     if "2445" in batch:
         product.update(batch["2445"])
     if "2005" in batch:
-        _set_cached("philoro_mint_20g", {
+        mint_entry = {
             "name": "Goldbarren 20 g - Münze Österreich (philoro)",
             "weight": "20g",
             "purity": "999.9",
@@ -414,9 +420,11 @@ def fetch_philoro_20g_bar():
             "url": "https://philoro.at/produkt/goldbarren-20-g-muenze-oesterreich-2005v",
             "updated_at": datetime.now(timezone.utc).isoformat(),
             **batch["2005"],
-        })
+        }
+        _set_cached("philoro_mint_20g", mint_entry)
+        _last_good_philoro["philoro_mint_20g"] = dict(mint_entry)
     if "1506" in batch:
-        _set_cached("philoro_mint_phil", {
+        phil_entry = {
             "name": "Gold Philharmoniker 1 oz (philoro)",
             "weight": "1oz (31.1035g)",
             "purity": "999.9",
@@ -424,26 +432,40 @@ def fetch_philoro_20g_bar():
             "url": "https://philoro.at/produkt/gold-philharmoniker-1-oz-1506v",
             "updated_at": datetime.now(timezone.utc).isoformat(),
             **batch["1506"],
-        })
+        }
+        _set_cached("philoro_mint_phil", phil_entry)
+        _last_good_philoro["philoro_mint_phil"] = dict(phil_entry)
 
-    # Fallback 1: Extract from page HTML regex
-    if "price" not in product:
-        try:
-            resp = requests.get(product["url"], headers=headers, timeout=10)
-            if resp.status_code == 200:
-                import re
-                matches = re.findall(r"(\d{1,3}(?:\.\d{3})+,\d{2})\s*€", resp.text)
-                if matches:
-                    def parse_eur(s):
-                        return float(s.replace(".", "").replace(",", "."))
-                    product["price"] = str(parse_eur(matches[0]))
-                    product["buy_price"] = str(parse_eur(matches[0]))
-                    if len(matches) > 1:
-                        product["sell_price"] = str(parse_eur(matches[1]))
-        except Exception as e:
-            print(f"Philoro HTML scrape fallback error: {e}")
+    # If live API succeeded for 2445, save as last-known-good and return
+    if product.get("price"):
+        product["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _set_cached("philoro_20g", product)
+        _last_good_philoro["philoro_20g"] = dict(product)
+        return product
 
-    # Fallback 2: Nuxt data script
+    # Prefer last-known-good live API price over stale SSR HTML/Nuxt snapshot
+    if "philoro_20g" in _last_good_philoro:
+        fallback = dict(_last_good_philoro["philoro_20g"])
+        fallback["stale"] = True
+        return fallback
+
+    # Cold-boot fallback 1: Extract from page HTML regex
+    try:
+        resp = requests.get(product["url"], headers=headers, timeout=10)
+        if resp.status_code == 200:
+            import re
+            matches = re.findall(r"(\d{1,3}(?:\.\d{3})+,\d{2})\s*€", resp.text)
+            if matches:
+                def parse_eur(s):
+                    return float(s.replace(".", "").replace(",", "."))
+                product["price"] = str(parse_eur(matches[0]))
+                product["buy_price"] = str(parse_eur(matches[0]))
+                if len(matches) > 1:
+                    product["sell_price"] = str(parse_eur(matches[1]))
+    except Exception as e:
+        print(f"Philoro HTML scrape fallback error: {e}")
+
+    # Cold-boot fallback 2: Nuxt data script (do NOT cache so next refresh retries live API)
     if "price" not in product:
         try:
             resp = requests.get(product["url"], headers=headers, timeout=10)
@@ -461,13 +483,12 @@ def fetch_philoro_20g_bar():
                             if isinstance(price_val, (int, float)) and price_val > 500:
                                 product["price"] = str(round(price_val, 2))
                                 product["currency"] = str(curr_val)
+                                product["stale"] = True
                                 break
         except Exception as e:
             print(f"Philoro Nuxt fallback error: {e}")
 
     product["updated_at"] = datetime.now(timezone.utc).isoformat()
-    if product.get("price"):
-        _set_cached("philoro_20g", product)
     return product
 
 
@@ -495,6 +516,12 @@ def _fetch_philoro_single_sku(cache_key, sku, name, weight, url):
     product["updated_at"] = datetime.now(timezone.utc).isoformat()
     if product.get("price"):
         _set_cached(cache_key, product)
+        _last_good_philoro[cache_key] = dict(product)
+        return product
+    if cache_key in _last_good_philoro:
+        fallback = dict(_last_good_philoro[cache_key])
+        fallback["stale"] = True
+        return fallback
     return product
 
 
