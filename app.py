@@ -249,7 +249,7 @@ def _fetch_austrian_mint_product(cache_key, url, name, weight):
     last_err = None
     for attempt in range(2):
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=12)
+            resp = requests.get(url, headers=HEADERS, timeout=5)
             if resp.status_code != 200:
                 last_err = f"HTTP {resp.status_code}"
                 continue
@@ -363,7 +363,7 @@ def _fetch_philoro_api_skus(skus, headers):
     for attempt in range(2):
         results = {}
         try:
-            resp = requests.get(api_url, headers=headers, timeout=12)
+            resp = requests.get(api_url, headers=headers, timeout=5)
             if resp.status_code == 200:
                 data = resp.json()
                 for prod in data.get("products", []):
@@ -705,12 +705,33 @@ def fetch_all_data():
     ]
 
     for t in threads:
+        t.daemon = True
         t.start()
-    for t in threads:
-        t.join(timeout=20)
 
-    results["philoro_mint_20g_bar"] = fetch_philoro_mint_20g_bar()
-    results["philoro_mint_philharmoniker"] = fetch_philoro_mint_phil()
+    deadline = time.time() + 10.0
+    for t in threads:
+        remaining = deadline - time.time()
+        if remaining > 0:
+            t.join(timeout=remaining)
+
+    # Ensure timed-out threads fall back to last-known-good instead of missing keys
+    if "mint_20g_bar" not in results and "mint_20g" in _last_good_mint:
+        results["mint_20g_bar"] = dict(_last_good_mint["mint_20g"], stale=True)
+    if "mint_philharmoniker" not in results and "mint_phil" in _last_good_mint:
+        results["mint_philharmoniker"] = dict(_last_good_mint["mint_phil"], stale=True)
+    if "philoro_20g_bar" not in results and "philoro_20g" in _last_good_philoro:
+        results["philoro_20g_bar"] = dict(_last_good_philoro["philoro_20g"], stale=True)
+
+    results["philoro_mint_20g_bar"] = (
+        _get_cached("philoro_mint_20g")
+        or _last_good_philoro.get("philoro_mint_20g")
+        or {}
+    )
+    results["philoro_mint_philharmoniker"] = (
+        _get_cached("philoro_mint_phil")
+        or _last_good_philoro.get("philoro_mint_phil")
+        or {}
+    )
     results["fetched_at"] = datetime.now(timezone.utc).isoformat()
     if errors:
         results["errors"] = errors
