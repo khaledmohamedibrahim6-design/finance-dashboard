@@ -2,8 +2,8 @@ name: Keep Render Alive
 
 on:
   schedule:
-    # Ping every 10 minutes to prevent Render free tier 15-min spin-down
-    - cron: "*/10 * * * *"
+    # Ping every 5 minutes to stay well under Render free tier 15-min spin-down
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 jobs:
