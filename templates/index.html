@@ -1835,26 +1835,47 @@
         </div>
     </div>
 
-    <!-- 💱 Quick Currency Converter Bar -->
+    <!-- 💱 Quick Currency Converter Bar (EUR→EGP & USD→EGP) -->
     <div class="quick-conv-bar" id="quickConverterBar">
-        <span class="quick-conv-label"><i class="fas fa-exchange-alt"></i> Quick FX</span>
-        <input type="number" step="any" min="0" class="quick-conv-input" id="quickConvAmount" value="1" oninput="updateQuickConverter()">
-        <select class="quick-conv-select" id="quickConvFrom" onchange="updateQuickConverter()">
-            <option value="EUR" selected>EUR €</option>
-            <option value="USD">USD $</option>
-            <option value="EGP">EGP</option>
-        </select>
-        <button class="quick-conv-swap" onclick="swapQuickConverter()" title="Swap currencies">
-            <i class="fas fa-arrows-alt-h"></i>
-        </button>
-        <select class="quick-conv-select" id="quickConvTo" onchange="updateQuickConverter()">
-            <option value="EGP" selected>EGP</option>
-            <option value="USD">USD $</option>
-            <option value="EUR">EUR €</option>
-        </select>
-        <span class="quick-conv-result" id="quickConvResult">--</span>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <span class="quick-conv-label"><i class="fas fa-exchange-alt"></i> FX 1</span>
+            <input type="number" step="any" min="0" class="quick-conv-input" id="quickConvAmount1" value="1" oninput="updateQuickConverter()" style="width: 72px;">
+            <select class="quick-conv-select" id="quickConvFrom1" onchange="updateQuickConverter()">
+                <option value="EUR" selected>EUR €</option>
+                <option value="USD">USD $</option>
+                <option value="EGP">EGP</option>
+            </select>
+            <button class="quick-conv-swap" onclick="swapQuickConverter(1)" title="Swap currencies">
+                <i class="fas fa-arrows-alt-h"></i>
+            </button>
+            <select class="quick-conv-select" id="quickConvTo1" onchange="updateQuickConverter()">
+                <option value="EGP" selected>EGP</option>
+                <option value="USD">USD $</option>
+                <option value="EUR">EUR €</option>
+            </select>
+            <span class="quick-conv-result" id="quickConvResult1" style="margin-left: 2px;">--</span>
+        </div>
 
-        <div class="egp-mode-wrap" title="Switch between Official market EGP rate and a Custom USD→EGP rate">
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-left: 8px; border-left: 1px solid var(--border);">
+            <span class="quick-conv-label"><i class="fas fa-exchange-alt"></i> FX 2</span>
+            <input type="number" step="any" min="0" class="quick-conv-input" id="quickConvAmount2" value="1" oninput="updateQuickConverter()" style="width: 72px;">
+            <select class="quick-conv-select" id="quickConvFrom2" onchange="updateQuickConverter()">
+                <option value="EUR">EUR €</option>
+                <option value="USD" selected>USD $</option>
+                <option value="EGP">EGP</option>
+            </select>
+            <button class="quick-conv-swap" onclick="swapQuickConverter(2)" title="Swap currencies">
+                <i class="fas fa-arrows-alt-h"></i>
+            </button>
+            <select class="quick-conv-select" id="quickConvTo2" onchange="updateQuickConverter()">
+                <option value="EGP" selected>EGP</option>
+                <option value="USD">USD $</option>
+                <option value="EUR">EUR €</option>
+            </select>
+            <span class="quick-conv-result" id="quickConvResult2" style="margin-left: 2px;">--</span>
+        </div>
+
+        <div class="egp-mode-wrap" style="margin-left: auto;" title="Switch between Official market EGP rate and a Custom USD→EGP rate">
             <button type="button" class="egp-mode-btn" id="egpModeToggleBtn" onclick="toggleCustomEgpMode()">Official EGP</button>
             <input type="number" step="0.1" min="1" class="quick-conv-input" id="customUsdEgpInput" placeholder="USD→EGP" style="width: 78px; display: none;" oninput="onCustomUsdEgpChange()">
         </div>
@@ -4340,13 +4361,13 @@
     }
 
     // --- 💱 Quick Currency Converter ---
-    function updateQuickConverter() {
-        const resEl = document.getElementById('quickConvResult');
+    function updateSingleQuickFx(idx) {
+        const resEl = document.getElementById(`quickConvResult${idx}`);
         if (!resEl || !lastData || !lastData.exchange_rates) return;
 
-        const amount = parseFloat(document.getElementById('quickConvAmount').value) || 0;
-        const from = document.getElementById('quickConvFrom').value;
-        const to = document.getElementById('quickConvTo').value;
+        const amount = parseFloat(document.getElementById(`quickConvAmount${idx}`).value) || 0;
+        const from = document.getElementById(`quickConvFrom${idx}`).value;
+        const to = document.getElementById(`quickConvTo${idx}`).value;
         const rates = lastData.exchange_rates;
         const usdEgp = rates.usd_egp || 50;
         const eurEgp = rates.eur_egp || 54;
@@ -4364,13 +4385,19 @@
         resEl.textContent = `${prefix}${formatPrice(out)}${suffix}`;
     }
 
-    function swapQuickConverter() {
-        const fromSel = document.getElementById('quickConvFrom');
-        const toSel = document.getElementById('quickConvTo');
+    function updateQuickConverter() {
+        updateSingleQuickFx(1);
+        updateSingleQuickFx(2);
+    }
+
+    function swapQuickConverter(idx = 1) {
+        const fromSel = document.getElementById(`quickConvFrom${idx}`);
+        const toSel = document.getElementById(`quickConvTo${idx}`);
+        if (!fromSel || !toSel) return;
         const tmp = fromSel.value;
         fromSel.value = toSel.value;
         toSel.value = tmp;
-        updateQuickConverter();
+        updateSingleQuickFx(idx);
     }
 
     // --- 📝 Personal Card Notes ---
