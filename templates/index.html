@@ -1879,6 +1879,9 @@
             <button type="button" class="egp-mode-btn" id="egpModeToggleBtn" onclick="toggleCustomEgpMode()">Official EGP</button>
             <input type="number" step="0.1" min="1" class="quick-conv-input" id="customUsdEgpInput" placeholder="USD→EGP" style="width: 78px; display: none;" oninput="onCustomUsdEgpChange()">
         </div>
+        <button type="button" class="card-close-btn" onclick="hideQuickFxBar()" title="Hide Quick FX bar" aria-label="Hide Quick FX bar" style="margin-left: 4px;">
+            <i class="fas fa-times"></i>
+        </button>
     </div>
 
     <!-- Draggable Dynamic Dashboard Cards Grid -->
@@ -2451,6 +2454,22 @@
         <button class="portfolio-add-btn" onclick="openCustomCardModal()" style="margin-bottom: 12px;">
             <i class="fas fa-plus-circle"></i> Add Custom Card (e.g. 5g Gold Bar)
         </button>
+
+        <div class="cards-manager-item" style="margin-bottom: 10px;" onclick="const cb=document.getElementById('toggle_quick_fx_bar'); cb.checked=!cb.checked; toggleQuickFxBar(cb.checked);">
+            <div class="cards-item-left">
+                <div class="cards-item-icon icon-green"><i class="fas fa-exchange-alt"></i></div>
+                <div class="cards-item-info">
+                    <h4>Quick FX Converter Bar</h4>
+                    <p>EUR→EGP &amp; USD→EGP quick bar above cards</p>
+                </div>
+            </div>
+            <div class="cards-item-right" onclick="event.stopPropagation()">
+                <label class="card-toggle-switch">
+                    <input type="checkbox" id="toggle_quick_fx_bar" checked onchange="toggleQuickFxBar(this.checked)">
+                    <span class="card-toggle-slider"></span>
+                </label>
+            </div>
+        </div>
 
         <div class="cards-select-list" id="cardsSelectList">
             <!-- Dynamic items rendered by JS -->
@@ -4400,6 +4419,27 @@
         updateSingleQuickFx(idx);
     }
 
+    const HIDE_QUICK_FX_KEY = 'finance_dashboard_hide_quick_fx';
+
+    function initQuickFxBar() {
+        const hidden = localStorage.getItem(HIDE_QUICK_FX_KEY) === 'true';
+        const bar = document.getElementById('quickConverterBar');
+        const toggle = document.getElementById('toggle_quick_fx_bar');
+        if (bar) bar.style.display = hidden ? 'none' : 'flex';
+        if (toggle) toggle.checked = !hidden;
+    }
+
+    function hideQuickFxBar() {
+        localStorage.setItem(HIDE_QUICK_FX_KEY, 'true');
+        initQuickFxBar();
+        showToast('Quick FX bar hidden · Open Cards to restore');
+    }
+
+    function toggleQuickFxBar(visible) {
+        localStorage.setItem(HIDE_QUICK_FX_KEY, visible ? 'false' : 'true');
+        initQuickFxBar();
+    }
+
     // --- 📝 Personal Card Notes ---
     const CARD_NOTES_KEY = 'finance_dashboard_card_notes';
 
@@ -4799,6 +4839,7 @@
         initTheme();
         initPrivacyMode();
         initCustomEgpMode();
+        initQuickFxBar();
         renderCustomCards();
         injectCardNotesBars();
         initDragAndDrop();
