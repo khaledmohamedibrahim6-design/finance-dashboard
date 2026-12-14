@@ -2342,6 +2342,57 @@
             </div>
         </div>
 
+        <!-- 10. NVIDIA (NVDA) Stock Card -->
+        <div class="dash-card card-green" id="card-nvda" data-id="card-nvda" style="border-top-color: #76b900;">
+            <div class="card-top">
+                <div class="card-top-left">
+                    <div class="card-icon" style="background: rgba(118, 185, 0, 0.14); color: #76b900; border: 1px solid rgba(118, 185, 0, 0.35);">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-label="NVIDIA Logo">
+                            <path d="M8.948 8.798v-1.43a6.7 6.7 0 0 1 .424-.018c3.922-.124 6.493 3.374 6.493 3.374s-2.774 3.851-5.75 3.851c-.398 0-.787-.062-1.167-.185v-4.346c1.528.185 1.837.857 2.747 2.385l2.04-1.714s-1.492-1.952-4-1.952a6.016 6.016 0 0 0-.787.035m0-4.735v2.138l.424-.027c5.45-.185 9.01 4.47 9.01 4.47s-4.08 4.964-8.33 4.964c-.37 0-.733-.035-1.104-.097v1.317c.3.035.61.062.928.062 3.957 0 6.82-2.023 9.593-4.408.459.371 2.34 1.263 2.73 1.652-2.633 2.208-8.772 3.984-12.253 3.984-.336 0-.654-.018-.972-.053v1.855H24V4.063zm0 10.326v1.131c-3.657-.654-4.673-4.46-4.673-4.46s1.758-1.944 4.673-2.262v1.237h-.009c-1.528-.186-2.729 1.245-2.729 1.245s.671 2.411 2.738 3.109M2.456 10.9s2.164-3.188 6.492-3.533v-1.166C4.16 6.58 0 10.644 0 10.644s2.35 6.801 8.948 7.42v-1.237c-4.84-.609-6.492-5.927-6.492-5.927Z"/>
+                        </svg>
+                    </div>
+                    <div class="card-title-group">
+                        <h3>NVIDIA (NVDA)</h3>
+                        <p id="nvdaMarketTime">NASDAQ · Live Stock</p>
+                    </div>
+                </div>
+                <div class="card-top-right">
+                    <span class="card-badge badge-up" id="nvdaChangeBadge" style="display: none;">--</span>
+                    <button class="card-size-btn" onclick="cycleCardSize(event, 'card-nvda')" title="Card width: 1/3, 2/3, Full" aria-label="Resize card">
+                        <i class="fas fa-arrows-alt-h" style="font-size: 8px; opacity: 0.65;"></i>
+                        <span class="size-tag" id="sizeTag_card-nvda">1/3</span>
+                    </button>
+                    <i class="fas fa-grip-vertical drag-handle" title="Hold & drag to reorder"></i>
+                    <button class="card-close-btn" onclick="hideCard(event, 'card-nvda')" title="Hide card" aria-label="Hide card">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+            <div>
+                <div class="card-main-val" id="nvdaUsdPrice">
+                    <span class="skeleton sk-val"></span>
+                </div>
+            </div>
+            <div class="sparkline-box" id="sparkline-nvda"></div>
+            <div class="card-sub-box">
+                <div class="sub-row">
+                    <span class="sub-label">In EUR:</span>
+                    <span class="sub-val" id="nvdaEurPrice">--</span>
+                </div>
+                <div class="sub-row">
+                    <span class="sub-label">In EGP:</span>
+                    <span class="sub-val gold" id="nvdaEgpPrice">--</span>
+                </div>
+                <div class="sub-row">
+                    <span class="sub-label">Day Range:</span>
+                    <span class="sub-val" id="nvdaDayRange">--</span>
+                </div>
+            </div>
+            <a class="card-link" href="https://finance.yahoo.com/quote/NVDA" target="_blank">
+                Yahoo Finance (NVDA) <i class="fas fa-external-link-alt"></i>
+            </a>
+        </div>
+
         <!-- Empty state when all cards hidden -->
         <div class="empty-cards-state" id="emptyCardsState" style="display: none;">
             <i class="fas fa-eye-slash" style="font-size: 32px; color: var(--text-muted); margin-bottom: 12px; display: block;"></i>
@@ -2705,6 +2756,7 @@
                     <option value="usd_egp">USD → EGP</option>
                     <option value="eur_egp">EUR → EGP</option>
                     <option value="eur_usd">EUR → USD</option>
+                    <option value="nvda">NVIDIA (NVDA) ($)</option>
                 </select>
             </div>
             <div>
@@ -2735,7 +2787,7 @@
     const ORDER_STORAGE_KEY = 'finance_dashboard_card_order';
     const SCROLL_MODE_KEY = 'finance_dashboard_scroll_mode';
     const THEME_STORAGE_KEY = 'finance_dashboard_theme';
-    const CURRENT_LAYOUT_VERSION = 'v3_egp_portfolio_9cards';
+    const CURRENT_LAYOUT_VERSION = 'v4_nvda_10cards';
     const LAYOUT_VERSION_KEY = 'finance_dashboard_layout_version';
     
     let autoRefreshTimer = null;
@@ -2828,7 +2880,8 @@
             'card-philoro-20g',
             'card-mint-phil',
             'card-gold-egp',
-            'card-portfolio'
+            'card-portfolio',
+            'card-nvda'
         ];
         const grid = document.getElementById('dashboardGrid');
         defaultOrder.forEach(id => {
@@ -2903,6 +2956,13 @@
             name: 'My Bullion Portfolio',
             desc: 'Track holdings, live value & unrealized P&L',
             icon: 'fas fa-wallet',
+            iconClass: 'icon-green'
+        },
+        {
+            id: 'card-nvda',
+            name: 'NVIDIA (NVDA)',
+            desc: 'Live NASDAQ stock price, EUR/EGP & 7d chart',
+            icon: 'fas fa-microchip',
             iconClass: 'icon-green'
         }
     ];
@@ -3008,7 +3068,8 @@
         'card-philoro-20g': 1,// 1/3 row (span 4)
         'card-mint-phil': 1,  // 1/3 row (span 4)
         'card-gold-egp': 1,   // 1/3 row (span 4)
-        'card-portfolio': 2   // 2/3 row (span 8)
+        'card-portfolio': 2,  // 2/3 row (span 8)
+        'card-nvda': 1        // 1/3 row (span 4)
     };
 
     function getCardSizes() {
@@ -3533,6 +3594,34 @@
         // Update Custom User Cards
         updateCustomCardsValues(data);
 
+        // 6. NVIDIA (NVDA) Stock
+        const nvda = data.nvda_stock || {};
+        if (nvda.price != null) {
+            const p = parseFloat(nvda.price);
+            document.getElementById('nvdaUsdPrice').innerHTML = `<span class="curr">$</span>${formatPrice(p)}`;
+            const eurUsdR = (usdEgp && eurEgp) ? (eurEgp / usdEgp) : 1.08;
+            const eurEl = document.getElementById('nvdaEurPrice');
+            if (eurEl) eurEl.textContent = '€' + formatPrice(p / eurUsdR);
+            const egpEl = document.getElementById('nvdaEgpPrice');
+            if (egpEl && usdEgp) egpEl.textContent = formatPrice(p * usdEgp) + ' EGP';
+            const rangeEl = document.getElementById('nvdaDayRange');
+            if (rangeEl && nvda.day_low != null && nvda.day_high != null) {
+                rangeEl.textContent = `$${formatPrice(nvda.day_low)} – $${formatPrice(nvda.day_high)}`;
+            }
+            const badge = document.getElementById('nvdaChangeBadge');
+            if (badge && nvda.change_usd != null) {
+                const isUp = nvda.change_usd >= 0;
+                const pct = nvda.change_pct != null ? nvda.change_pct.toFixed(2) : '0.00';
+                badge.style.display = 'inline-flex';
+                badge.className = `card-badge ${isUp ? 'badge-up' : 'badge-down'}`;
+                badge.innerHTML = `<i class="fas fa-caret-${isUp ? 'up' : 'down'}"></i> ${isUp ? '+' : ''}$${nvda.change_usd.toFixed(2)} (${isUp ? '+' : ''}${pct}%)`;
+            }
+            const timeEl = document.getElementById('nvdaMarketTime');
+            if (timeEl && nvda.market_state) {
+                timeEl.textContent = `NASDAQ · ${nvda.market_state === 'REGULAR' ? 'Market Open' : nvda.market_state}`;
+            }
+        }
+
         // Update Best €/g Deal Comparison
         updateBestDealComparison(data);
 
@@ -3871,6 +3960,11 @@
             });
             drawSparkline('sparkline-gold-egp', egpGoldPoints, 'EGP', '7d');
         }
+
+        // 9. NVIDIA (NVDA) Stock Trend
+        if (sparklines.nvda && sparklines.nvda.length > 1) {
+            drawSparkline('sparkline-nvda', sparklines.nvda, '$', '7d');
+        }
     }
 
     function roundVal(num, dec = 2) {
@@ -3928,7 +4022,8 @@
             'sparkline-mint-20g': { asset: 'mint_20g', title: '20g Austrian Mint Bar', unit: '€' },
             'sparkline-philoro-20g': { asset: 'philoro_20g', title: '20g philoro Origin Bar', unit: '€' },
             'sparkline-mint-phil': { asset: 'mint_phil', title: '1 oz Philharmoniker', unit: '€' },
-            'sparkline-gold-egp': { asset: 'gold_egp', title: 'Gold 1g 24K (EGP)', unit: 'EGP' }
+            'sparkline-gold-egp': { asset: 'gold_egp', title: 'Gold 1g 24K (EGP)', unit: 'EGP' },
+            'sparkline-nvda': { asset: 'nvda', title: 'NVIDIA (NVDA)', unit: '$' }
         };
         if (SPARKLINE_MAP[containerId]) {
             container.title = 'Click to open interactive 7D / 30D / 90D / 1Y chart';
@@ -4077,7 +4172,8 @@
         mint_phil: { label: '1 oz Philharmoniker (€)', cardId: 'card-mint-phil', unit: '€' },
         usd_egp: { label: 'USD → EGP', cardId: 'card-usd-egp', unit: 'EGP' },
         eur_egp: { label: 'EUR → EGP', cardId: 'card-eur-egp', unit: 'EGP' },
-        eur_usd: { label: 'EUR → USD', cardId: 'card-eur-usd', unit: '$' }
+        eur_usd: { label: 'EUR → USD', cardId: 'card-eur-usd', unit: '$' },
+        nvda: { label: 'NVIDIA (NVDA) ($)', cardId: 'card-nvda', unit: '$' }
     };
     const _notifiedAlertIds = new Set();
 
@@ -4106,6 +4202,7 @@
         if (asset === 'usd_egp') return rates.usd_egp ? parseFloat(rates.usd_egp) : null;
         if (asset === 'eur_egp') return rates.eur_egp ? parseFloat(rates.eur_egp) : null;
         if (asset === 'eur_usd') return (rates.eur_egp && rates.usd_egp) ? (rates.eur_egp / rates.usd_egp) : null;
+        if (asset === 'nvda') return (data.nvda_stock && data.nvda_stock.price != null) ? parseFloat(data.nvda_stock.price) : null;
         return null;
     }
 

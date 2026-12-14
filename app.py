@@ -547,6 +547,56 @@ def fetch_philoro_mint_phil():
     )
 
 
+_last_good_nvda = {}
+
+
+def fetch_nvda_stock():
+    """Fetch live NVIDIA (NVDA) stock price and daily stats from Yahoo Finance."""
+    cached = _get_cached("nvda_stock")
+    if cached:
+        return cached
+
+    headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
+    try:
+        r = requests.get(
+            "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?interval=1d&range=2d",
+            headers=headers,
+            timeout=5,
+        )
+        if r.status_code == 200:
+            res = r.json()["chart"]["result"][0]
+            meta = res.get("meta", {})
+            price = meta.get("regularMarketPrice")
+            prev_close = meta.get("chartPreviousClose") or meta.get("previousClose")
+            day_high = meta.get("regularMarketDayHigh")
+            day_low = meta.get("regularMarketDayLow")
+            if price is not None:
+                price = round(float(price), 2)
+                change_usd = round(price - float(prev_close), 2) if prev_close else None
+                change_pct = round((change_usd / float(prev_close)) * 100, 2) if (change_usd is not None and prev_close) else None
+                stock = {
+                    "symbol": "NVDA",
+                    "price": price,
+                    "prev_close": round(float(prev_close), 2) if prev_close else None,
+                    "change_usd": change_usd,
+                    "change_pct": change_pct,
+                    "day_high": round(float(day_high), 2) if day_high else None,
+                    "day_low": round(float(day_low), 2) if day_low else None,
+                    "market_state": meta.get("marketState", "REGULAR"),
+                    "currency": meta.get("currency", "USD"),
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+                _set_cached("nvda_stock", stock)
+                _last_good_nvda["nvda"] = dict(stock)
+                return stock
+    except Exception as e:
+        print(f"NVDA stock fetch error: {e}")
+
+    if "nvda" in _last_good_nvda:
+        return dict(_last_good_nvda["nvda"], stale=True)
+    return {"symbol": "NVDA", "error": "Unavailable"}
+
+
 def fetch_sparklines():
     """Fetch 7-day historical closing prices for sparklines."""
     cached = _get_cached("sparklines")
@@ -581,6 +631,9 @@ def fetch_sparklines():
     eur_closes = get_closes("EUREGP=X")
     if eur_closes:
         history["eur_egp"] = eur_closes
+    nvda_closes = get_closes("NVDA")
+    if nvda_closes:
+        history["nvda"] = nvda_closes
 
     if history:
         _set_cached("sparklines", history)
@@ -622,6 +675,10 @@ def fetch_history(asset="gold", period="30d"):
 
         if asset == "gold":
             s = get_series("GC=F")
+            dates = sorted(s.keys())
+            values = [round(s[d], 2) for d in dates]
+        elif asset == "nvda":
+            s = get_series("NVDA")
             dates = sorted(s.keys())
             values = [round(s[d], 2) for d in dates]
         elif asset == "usd_egp":
@@ -701,6 +758,7 @@ def fetch_all_data():
             target=run, args=("mint_philharmoniker", fetch_mint_philharmoniker)
         ),
         threading.Thread(target=run, args=("philoro_20g_bar", fetch_philoro_20g_bar)),
+        threading.Thread(target=run, args=("nvda_stock", fetch_nvda_stock)),
         threading.Thread(target=run, args=("sparklines", fetch_sparklines)),
     ]
 
