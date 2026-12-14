@@ -547,19 +547,19 @@ def fetch_philoro_mint_phil():
     )
 
 
-_last_good_nvda = {}
+_last_good_stocks = {}
 
 
-def fetch_nvda_stock():
-    """Fetch live NVIDIA (NVDA) stock price and daily stats from Yahoo Finance."""
-    cached = _get_cached("nvda_stock")
+def _fetch_yahoo_quote(cache_key, symbol):
+    """Fetch live stock/ETF quote and daily stats from Yahoo Finance."""
+    cached = _get_cached(cache_key)
     if cached:
         return cached
 
     headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
     try:
         r = requests.get(
-            "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?interval=1d&range=2d",
+            f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&range=2d",
             headers=headers,
             timeout=5,
         )
@@ -572,13 +572,13 @@ def fetch_nvda_stock():
             day_low = meta.get("regularMarketDayLow")
             if price is not None:
                 price = round(float(price), 2)
-                change_usd = round(price - float(prev_close), 2) if prev_close else None
-                change_pct = round((change_usd / float(prev_close)) * 100, 2) if (change_usd is not None and prev_close) else None
+                change_val = round(price - float(prev_close), 2) if prev_close else None
+                change_pct = round((change_val / float(prev_close)) * 100, 2) if (change_val is not None and prev_close) else None
                 stock = {
-                    "symbol": "NVDA",
+                    "symbol": symbol,
                     "price": price,
                     "prev_close": round(float(prev_close), 2) if prev_close else None,
-                    "change_usd": change_usd,
+                    "change_usd": change_val,
                     "change_pct": change_pct,
                     "day_high": round(float(day_high), 2) if day_high else None,
                     "day_low": round(float(day_low), 2) if day_low else None,
@@ -586,15 +586,27 @@ def fetch_nvda_stock():
                     "currency": meta.get("currency", "USD"),
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
-                _set_cached("nvda_stock", stock)
-                _last_good_nvda["nvda"] = dict(stock)
+                _set_cached(cache_key, stock)
+                _last_good_stocks[cache_key] = dict(stock)
                 return stock
     except Exception as e:
-        print(f"NVDA stock fetch error: {e}")
+        print(f"{symbol} stock fetch error: {e}")
 
-    if "nvda" in _last_good_nvda:
-        return dict(_last_good_nvda["nvda"], stale=True)
-    return {"symbol": "NVDA", "error": "Unavailable"}
+    if cache_key in _last_good_stocks:
+        return dict(_last_good_stocks[cache_key], stale=True)
+    return {"symbol": symbol, "error": "Unavailable"}
+
+
+def fetch_nvda_stock():
+    return _fetch_yahoo_quote("nvda_stock", "NVDA")
+
+
+def fetch_islamic_etf_stock():
+    return _fetch_yahoo_quote("igda_stock", "IGDA.L")
+
+
+def fetch_ryanair_stock():
+    return _fetch_yahoo_quote("rya_stock", "RYA.IR")
 
 
 def fetch_sparklines():
@@ -634,6 +646,12 @@ def fetch_sparklines():
     nvda_closes = get_closes("NVDA")
     if nvda_closes:
         history["nvda"] = nvda_closes
+    igda_closes = get_closes("IGDA.L")
+    if igda_closes:
+        history["igda"] = igda_closes
+    rya_closes = get_closes("RYA.IR")
+    if rya_closes:
+        history["rya"] = rya_closes
 
     if history:
         _set_cached("sparklines", history)
@@ -679,6 +697,14 @@ def fetch_history(asset="gold", period="30d"):
             values = [round(s[d], 2) for d in dates]
         elif asset == "nvda":
             s = get_series("NVDA")
+            dates = sorted(s.keys())
+            values = [round(s[d], 2) for d in dates]
+        elif asset == "igda":
+            s = get_series("IGDA.L")
+            dates = sorted(s.keys())
+            values = [round(s[d], 2) for d in dates]
+        elif asset == "rya":
+            s = get_series("RYA.IR")
             dates = sorted(s.keys())
             values = [round(s[d], 2) for d in dates]
         elif asset == "usd_egp":
@@ -759,6 +785,8 @@ def fetch_all_data():
         ),
         threading.Thread(target=run, args=("philoro_20g_bar", fetch_philoro_20g_bar)),
         threading.Thread(target=run, args=("nvda_stock", fetch_nvda_stock)),
+        threading.Thread(target=run, args=("igda_stock", fetch_islamic_etf_stock)),
+        threading.Thread(target=run, args=("rya_stock", fetch_ryanair_stock)),
         threading.Thread(target=run, args=("sparklines", fetch_sparklines)),
     ]
 
