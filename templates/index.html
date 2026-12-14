@@ -2369,15 +2369,15 @@
                 </div>
             </div>
             <div>
-                <div class="card-main-val" id="nvdaUsdPrice">
+                <div class="card-main-val" id="nvdaEurPrice">
                     <span class="skeleton sk-val"></span>
                 </div>
             </div>
             <div class="sparkline-box" id="sparkline-nvda"></div>
             <div class="card-sub-box">
                 <div class="sub-row">
-                    <span class="sub-label">In EUR:</span>
-                    <span class="sub-val" id="nvdaEurPrice">--</span>
+                    <span class="sub-label">In USD:</span>
+                    <span class="sub-val" id="nvdaUsdPrice">--</span>
                 </div>
                 <div class="sub-row">
                     <span class="sub-label">In EGP:</span>
@@ -3598,23 +3598,25 @@
         const nvda = data.nvda_stock || {};
         if (nvda.price != null) {
             const p = parseFloat(nvda.price);
-            document.getElementById('nvdaUsdPrice').innerHTML = `<span class="curr">$</span>${formatPrice(p)}`;
             const eurUsdR = (usdEgp && eurEgp) ? (eurEgp / usdEgp) : 1.08;
-            const eurEl = document.getElementById('nvdaEurPrice');
-            if (eurEl) eurEl.textContent = '€' + formatPrice(p / eurUsdR);
+            const eurP = p / eurUsdR;
+            document.getElementById('nvdaEurPrice').innerHTML = `<span class="curr">€</span>${formatPrice(eurP)}`;
+            const usdEl = document.getElementById('nvdaUsdPrice');
+            if (usdEl) usdEl.textContent = '$' + formatPrice(p);
             const egpEl = document.getElementById('nvdaEgpPrice');
             if (egpEl && usdEgp) egpEl.textContent = formatPrice(p * usdEgp) + ' EGP';
             const rangeEl = document.getElementById('nvdaDayRange');
             if (rangeEl && nvda.day_low != null && nvda.day_high != null) {
-                rangeEl.textContent = `$${formatPrice(nvda.day_low)} – $${formatPrice(nvda.day_high)}`;
+                rangeEl.textContent = `€${formatPrice(nvda.day_low / eurUsdR)} – €${formatPrice(nvda.day_high / eurUsdR)}`;
             }
             const badge = document.getElementById('nvdaChangeBadge');
             if (badge && nvda.change_usd != null) {
                 const isUp = nvda.change_usd >= 0;
                 const pct = nvda.change_pct != null ? nvda.change_pct.toFixed(2) : '0.00';
+                const chgEur = nvda.change_usd / eurUsdR;
                 badge.style.display = 'inline-flex';
                 badge.className = `card-badge ${isUp ? 'badge-up' : 'badge-down'}`;
-                badge.innerHTML = `<i class="fas fa-caret-${isUp ? 'up' : 'down'}"></i> ${isUp ? '+' : ''}$${nvda.change_usd.toFixed(2)} (${isUp ? '+' : ''}${pct}%)`;
+                badge.innerHTML = `<i class="fas fa-caret-${isUp ? 'up' : 'down'}"></i> ${isUp ? '+' : ''}€${chgEur.toFixed(2)} (${isUp ? '+' : ''}${pct}%)`;
             }
             const timeEl = document.getElementById('nvdaMarketTime');
             if (timeEl && nvda.market_state) {
