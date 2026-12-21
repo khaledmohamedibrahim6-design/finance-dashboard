@@ -2750,19 +2750,26 @@
             <div class="port-alloc-legend" id="portAllocLegend"></div>
         </div>
 
-        <div class="calc-chips-title">Add Gold Holding</div>
+        <div class="calc-chips-title">Add Holding (Bullion or Stock)</div>
         <div class="portfolio-form-grid">
             <div class="full-span">
-                <label class="portfolio-field-label" for="portAssetSelect">Product / Type</label>
+                <label class="portfolio-field-label" for="portAssetSelect">Product / Stock</label>
                 <select class="calc-select" id="portAssetSelect" style="width: 100%;">
-                    <option value="philoro_20g">20g philoro Origin Bar (20g)</option>
-                    <option value="mint_20g">20g Austrian Mint Bar (20g)</option>
-                    <option value="mint_phil">1 oz Philharmoniker (31.10g)</option>
-                    <option value="spot_gram">Fine Gold (Custom Grams)</option>
+                    <optgroup label="Gold Bullion">
+                        <option value="philoro_20g">20g philoro Origin Bar (20g)</option>
+                        <option value="mint_20g">20g Austrian Mint Bar (20g)</option>
+                        <option value="mint_phil">1 oz Philharmoniker (31.10g)</option>
+                        <option value="spot_gram">Fine Gold (Custom Grams)</option>
+                    </optgroup>
+                    <optgroup label="Stocks &amp; ETFs (Valued in EUR €)">
+                        <option value="nvda">NVIDIA (NVDA) · Shares</option>
+                        <option value="igda">Islamic Global Dev. (IGDA.L) · Shares</option>
+                        <option value="rya">Ryanair Holdings (RYA.IR) · Shares</option>
+                    </optgroup>
                 </select>
             </div>
             <div>
-                <label class="portfolio-field-label" for="portQtyInput">Quantity / Grams</label>
+                <label class="portfolio-field-label" for="portQtyInput">Qty / Shares / Grams</label>
                 <input type="number" step="any" min="0.01" class="portfolio-input" id="portQtyInput" value="1" placeholder="1">
             </div>
             <div>
@@ -3780,7 +3787,10 @@
         philoro_20g: { label: '20g philoro Origin Bar', grams: 20, color: '#fbbf24' },
         mint_20g: { label: '20g Austrian Mint Bar', grams: 20, color: '#f97316' },
         mint_phil: { label: '1 oz Philharmoniker', grams: 31.1035, color: '#10b981' },
-        spot_gram: { label: 'Fine Gold (grams)', grams: 1, color: '#3b82f6' }
+        spot_gram: { label: 'Fine Gold (grams)', grams: 1, color: '#3b82f6' },
+        nvda: { label: 'NVIDIA (NVDA)', grams: 0, color: '#76b900', isStock: true },
+        igda: { label: 'Islamic Global Dev. (IGDA.L)', grams: 0, color: '#06b6d4', isStock: true },
+        rya: { label: 'Ryanair Holdings (RYA.IR)', grams: 0, color: '#f1c933', isStock: true }
     };
 
     function getPortfolio() {
@@ -3815,11 +3825,20 @@
         if (assetKey === 'spot_gram') {
             return parseFloat(spotEurGram || 0);
         }
+        const stockMap = { nvda: data.nvda_stock, igda: data.igda_stock, rya: data.rya_stock };
+        if (assetKey in stockMap) {
+            const st = stockMap[assetKey];
+            if (!st || st.price == null) return 0;
+            const rawP = parseFloat(st.price);
+            return st.currency === 'EUR' ? rawP : (rawP / eurUsd);
+        }
         return 0;
     }
 
     function getAssetBuybackUnitEur(assetKey, data) {
         if (!data) return 0;
+        const meta = PORTFOLIO_ASSETS[assetKey];
+        if (meta && meta.isStock) return getAssetUnitEur(assetKey, data);
         const rates = data.exchange_rates || {};
         const gold = data.gold_price || {};
         const eurUsd = (rates.eur_egp && rates.usd_egp) ? (rates.eur_egp / rates.usd_egp) : 1.08;
@@ -3844,7 +3863,7 @@
         let totalGrams = 0;
         let totalCostEur = 0;
         let hasCostBasis = false;
-        const allocByAsset = {};
+        const allocByAssetVal = {};
 
         items.forEach(item => {
             const meta = PORTFOLIO_ASSETS[item.asset] || PORTFOLIO_ASSETS.spot_gram;
@@ -3854,8 +3873,8 @@
             const itemVal = unitEur * qty;
             totalEur += itemVal;
             totalCashoutEur += buybackEur * qty;
-            totalGrams += meta.grams * qty;
-            allocByAsset[item.asset] = (allocByAsset[item.asset] || 0) + (meta.grams * qty);
+            totalGrams += (meta.grams || 0) * qty;
+            allocByAssetVal[item.asset] = (allocByAssetVal[item.asset] || 0) + (itemVal > 0 ? itemVal : qty);
             if (item.cost && parseFloat(item.cost) > 0) {
                 totalCostEur += parseFloat(item.cost);
                 hasCostBasis = true;
@@ -3930,22 +3949,23 @@
             modalPnl.className = `portfolio-stat-val ${pnlClass}`;
         }
 
-        // Allocation bar
+        // Allocation bar (by EUR value across bullion & stocks)
         const allocWrap = document.getElementById('portAllocWrap');
         const allocBar = document.getElementById('portAllocBar');
         const allocLegend = document.getElementById('portAllocLegend');
+        const allocTotal = Object.values(allocByAssetVal).reduce((a, b) => a + b, 0);
         if (allocWrap && allocBar && allocLegend) {
-            if (totalGrams > 0) {
+            if (allocTotal > 0) {
                 allocWrap.style.display = 'block';
-                const entries = Object.entries(allocByAsset);
-                allocBar.innerHTML = entries.map(([k, g]) => {
+                const entries = Object.entries(allocByAssetVal);
+                allocBar.innerHTML = entries.map(([k, v]) => {
                     const m = PORTFOLIO_ASSETS[k] || PORTFOLIO_ASSETS.spot_gram;
-                    const pct = (g / totalGrams) * 100;
+                    const pct = (v / allocTotal) * 100;
                     return `<div style="width:${pct.toFixed(1)}%; background:${m.color};" title="${m.label}: ${pct.toFixed(1)}%"></div>`;
                 }).join('');
-                allocLegend.innerHTML = entries.map(([k, g]) => {
+                allocLegend.innerHTML = entries.map(([k, v]) => {
                     const m = PORTFOLIO_ASSETS[k] || PORTFOLIO_ASSETS.spot_gram;
-                    const pct = (g / totalGrams) * 100;
+                    const pct = (v / allocTotal) * 100;
                     return `<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${m.color};margin-right:4px;"></span>${m.label.split(' ')[0]} ${pct.toFixed(0)}%</span>`;
                 }).join('');
             } else {
@@ -3970,11 +3990,12 @@
                         itemPnlHtml = `<div class="portfolio-item-pnl ${diff >= 0 ? 'pnl-pos' : 'pnl-neg'}">${s}€${formatPrice(diff)} (${s}${pct.toFixed(1)}%)</div>`;
                     }
                     const notePart = item.note ? ` · ${escapeHtml(item.note)}` : '';
+                    const qtySub = meta.isStock ? `${item.qty} ${parseFloat(item.qty) === 1 ? 'share' : 'shares'}` : `${formatNumber(meta.grams * item.qty, 2)}g`;
                     return `
                         <div class="portfolio-item">
                             <div class="portfolio-item-info">
                                 <div class="portfolio-item-title">${item.qty} × ${meta.label}</div>
-                                <div class="portfolio-item-sub">${formatNumber(meta.grams * item.qty, 2)}g${item.cost ? ` · Paid €${formatPrice(item.cost)}` : ''}${notePart}</div>
+                                <div class="portfolio-item-sub">${qtySub}${item.cost ? ` · Paid €${formatPrice(item.cost)}` : ''}${notePart}</div>
                             </div>
                             <div class="portfolio-item-right privacy-sensitive">
                                 <div class="portfolio-item-val">€${formatPrice(valEur)}</div>
