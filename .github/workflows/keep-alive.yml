@@ -2,8 +2,8 @@ name: Keep Render Alive
 
 on:
   schedule:
-    # Ping every 5 minutes to stay well under Render free tier 15-min spin-down
-    - cron: "*/5 * * * *"
+    # Ping every 10 minutes to stay under Render free tier 15-min spin-down
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -12,9 +12,14 @@ jobs:
     steps:
       - name: Ping /health endpoint
         run: |
-          status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://finance-dashboard-xvd8.onrender.com/health)
+          status=$(curl -sS -o /dev/null -w "%{http_code}" \
+            --max-time 120 \
+            --retry 5 \
+            --retry-all-errors \
+            --retry-delay 15 \
+            "https://finance-dashboard-xvd8.onrender.com/health" || true)
           echo "Health check status: $status"
           if [ "$status" != "200" ]; then
-            echo "Warning: non-200 status ($status)"
+            echo "Error: health check failed after retries with status ($status)"
             exit 1
           fi
